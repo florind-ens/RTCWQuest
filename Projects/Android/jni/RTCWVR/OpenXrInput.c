@@ -55,6 +55,7 @@ static XrAction vibrateAction;       /* haptics    */
 
 static XrAction triggerAction;       /* trigger float (both hands)     */
 static XrAction triggerTouchAction;
+static XrAction selectAction;        /* simple-controller select click */
 static XrAction squeezeAction;       /* grip/squeeze float (both)      */
 static XrAction squeezeClickAction;  /* grip click (Vive/simple)       */
 
@@ -186,6 +187,7 @@ void TBXR_InitActions( void )
 
     CreateAction(actionSet, XR_ACTION_TYPE_FLOAT_INPUT,      "trigger",         "Trigger",        SIDE_COUNT, handSubactionPath, &triggerAction);
     CreateAction(actionSet, XR_ACTION_TYPE_BOOLEAN_INPUT,    "triggertouch",    "Trigger Touch",  SIDE_COUNT, handSubactionPath, &triggerTouchAction);
+    CreateAction(actionSet, XR_ACTION_TYPE_BOOLEAN_INPUT,    "select",          "Select",         SIDE_COUNT, handSubactionPath, &selectAction);
     CreateAction(actionSet, XR_ACTION_TYPE_FLOAT_INPUT,      "gripvalue",       "Grip Value",     SIDE_COUNT, handSubactionPath, &squeezeAction);
     CreateAction(actionSet, XR_ACTION_TYPE_BOOLEAN_INPUT,    "squeezed",        "Gripped",        SIDE_COUNT, handSubactionPath, &squeezeClickAction);
 
@@ -259,7 +261,10 @@ void TBXR_InitActions( void )
 
     XrResult result;
 
-    // ---- Oculus Touch ----
+    // ---- Touch-layout 6DoF controllers ----
+    // Android XR exposes its full motion-controller mapping through this
+    // standardized OpenXR profile, as does Google's reference XR code. The
+    // profile path does not introduce a Meta SDK or runtime dependency.
     {
         XrPath profile;
         CHECK_XRCMD(xrStringToPath(gAppState.Instance, "/interaction_profiles/oculus/touch_controller", &profile));
@@ -416,8 +421,8 @@ void TBXR_InitActions( void )
         XrActionSuggestedBinding bindings[16];
         int n = 0;
         // KHR Simple only exposes select/click + menu/click + grip pose + haptic.
-        bindings[n++] = ActionSuggestedBinding(triggerTouchAction, selectClickPath[SIDE_LEFT]);
-        bindings[n++] = ActionSuggestedBinding(triggerTouchAction, selectClickPath[SIDE_RIGHT]);
+        bindings[n++] = ActionSuggestedBinding(selectAction, selectClickPath[SIDE_LEFT]);
+        bindings[n++] = ActionSuggestedBinding(selectAction, selectClickPath[SIDE_RIGHT]);
         bindings[n++] = ActionSuggestedBinding(backAction, menuClickPath[SIDE_LEFT]);
         bindings[n++] = ActionSuggestedBinding(backAction, menuClickPath[SIDE_RIGHT]);
         bindings[n++] = ActionSuggestedBinding(aimAction, aimPath[SIDE_LEFT]);
@@ -433,6 +438,40 @@ void TBXR_InitActions( void )
         sb.suggestedBindings = bindings;
         sb.countSuggestedBindings = n;
         sb.next = NULL;
+        result = xrSuggestInteractionProfileBindings(gAppState.Instance, &sb);
+    }
+
+    // ---- Android XR natural hand interaction ----
+    // Pinch/aim-activate drives the weapon trigger and grasp drives grip. Hand
+    // input intentionally coexists with the controller profiles above so the
+    // runtime can switch modalities without rebuilding the action set.
+    if (gAppState.HandInteractionSupported)
+    {
+        XrPath profile;
+        XrPath aimActivateValuePath[SIDE_COUNT];
+        XrPath graspValuePath[SIDE_COUNT];
+        CHECK_XRCMD(xrStringToPath(gAppState.Instance, "/interaction_profiles/ext/hand_interaction_ext", &profile));
+        CHECK_XRCMD(xrStringToPath(gAppState.Instance, "/user/hand/left/input/aim_activate_ext/value", &aimActivateValuePath[SIDE_LEFT]));
+        CHECK_XRCMD(xrStringToPath(gAppState.Instance, "/user/hand/right/input/aim_activate_ext/value", &aimActivateValuePath[SIDE_RIGHT]));
+        CHECK_XRCMD(xrStringToPath(gAppState.Instance, "/user/hand/left/input/grasp_ext/value", &graspValuePath[SIDE_LEFT]));
+        CHECK_XRCMD(xrStringToPath(gAppState.Instance, "/user/hand/right/input/grasp_ext/value", &graspValuePath[SIDE_RIGHT]));
+
+        XrActionSuggestedBinding bindings[16];
+        int n = 0;
+        bindings[n++] = ActionSuggestedBinding(triggerAction, aimActivateValuePath[SIDE_LEFT]);
+        bindings[n++] = ActionSuggestedBinding(triggerAction, aimActivateValuePath[SIDE_RIGHT]);
+        bindings[n++] = ActionSuggestedBinding(squeezeAction, graspValuePath[SIDE_LEFT]);
+        bindings[n++] = ActionSuggestedBinding(squeezeAction, graspValuePath[SIDE_RIGHT]);
+        bindings[n++] = ActionSuggestedBinding(aimAction, aimPath[SIDE_LEFT]);
+        bindings[n++] = ActionSuggestedBinding(aimAction, aimPath[SIDE_RIGHT]);
+        bindings[n++] = ActionSuggestedBinding(gripAction, posePath[SIDE_LEFT]);
+        bindings[n++] = ActionSuggestedBinding(gripAction, posePath[SIDE_RIGHT]);
+
+        XrInteractionProfileSuggestedBinding sb = {0};
+        sb.type = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING;
+        sb.interactionProfile = profile;
+        sb.suggestedBindings = bindings;
+        sb.countSuggestedBindings = n;
         result = xrSuggestInteractionProfileBindings(gAppState.Instance, &sb);
     }
 
@@ -538,16 +577,20 @@ static void TBXR_CheckControllers(void)
                 Com_Printf("VR controllers found: %s\n", pathString);
 
                 if (strcmp(pathString, "/interaction_profiles/valve/index_controller") == 0)
-                    gAppState.controllersPresent = INDEX_CONTROLLERS;
+                    gAppState.controllersPresent = MOTION_CONTROLLERS;
                 else if (strcmp(pathString, "/interaction_profiles/htc/vive_controller") == 0)
                     gAppState.controllersPresent = VIVE_CONTROLLERS;
                 else if (strcmp(pathString, "/interaction_profiles/oculus/touch_controller") == 0)
-                    gAppState.controllersPresent = TOUCH_CONTROLLERS;
+                    gAppState.controllersPresent = MOTION_CONTROLLERS;
                 else if (strcmp(pathString, "/interaction_profiles/bytedance/pico4_controller") == 0 ||
                          strcmp(pathString, "/interaction_profiles/bytedance/pico_neo3_controller_bd") == 0)
-                    gAppState.controllersPresent = PICO_CONTROLLERS;
+                    gAppState.controllersPresent = MOTION_CONTROLLERS;
+                else if (strcmp(pathString, "/interaction_profiles/khr/simple_controller") == 0)
+                    gAppState.controllersPresent = SIMPLE_CONTROLLERS;
+                else if (strcmp(pathString, "/interaction_profiles/ext/hand_interaction_ext") == 0)
+                    gAppState.controllersPresent = HAND_CONTROLLERS;
                 else
-                    gAppState.controllersPresent = TOUCH_CONTROLLERS; // emulate Touch
+                    gAppState.controllersPresent = MOTION_CONTROLLERS;
             }
             free(pathString);
         }
@@ -579,16 +622,16 @@ void TBXR_UpdateControllers( )
                 (vel.velocityFlags & XR_SPACE_VELOCITY_LINEAR_VALID_BIT) ? vel.linearVelocity : (XrVector3f){0.0f, 0.0f, 0.0f};
         gAppState.TrackedController[i].Status = 0;
         if ((loc.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) != 0) {
-            gAppState.TrackedController[i].Status |= VRAPI_TRACKING_STATUS_POSITION_TRACKED;
+            gAppState.TrackedController[i].Status |= XR_TRACKING_STATUS_POSITION_TRACKED;
         }
         if ((loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0) {
-            gAppState.TrackedController[i].Status |= VRAPI_TRACKING_STATUS_POSITION_VALID;
+            gAppState.TrackedController[i].Status |= XR_TRACKING_STATUS_POSITION_VALID;
         }
         if ((loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT) != 0) {
-            gAppState.TrackedController[i].Status |= VRAPI_TRACKING_STATUS_ORIENTATION_TRACKED;
+            gAppState.TrackedController[i].Status |= XR_TRACKING_STATUS_ORIENTATION_TRACKED;
         }
         if ((loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0) {
-            gAppState.TrackedController[i].Status |= VRAPI_TRACKING_STATUS_ORIENTATION_VALID;
+            gAppState.TrackedController[i].Status |= XR_TRACKING_STATUS_ORIENTATION_VALID;
         }
         gAppState.TrackedController[i].Velocity = vel;
 
@@ -618,6 +661,8 @@ void TBXR_UpdateControllers( )
         leftTrackedRemoteState_new.Buttons |= xrButton_GripTrigger;
 
     leftTrackedRemoteState_new.IndexTrigger = GetActionStateFloat(triggerAction, SIDE_LEFT).currentState;
+    if (GetActionStateBoolean(selectAction, SIDE_LEFT).currentState)
+        leftTrackedRemoteState_new.IndexTrigger = 1.0f;
     if (leftTrackedRemoteState_new.IndexTrigger > 0.5f)
         leftTrackedRemoteState_new.Buttons |= xrButton_Trigger;
 
@@ -636,6 +681,8 @@ void TBXR_UpdateControllers( )
         rightTrackedRemoteState_new.Buttons |= xrButton_GripTrigger;
 
     rightTrackedRemoteState_new.IndexTrigger = GetActionStateFloat(triggerAction, SIDE_RIGHT).currentState;
+    if (GetActionStateBoolean(selectAction, SIDE_RIGHT).currentState)
+        rightTrackedRemoteState_new.IndexTrigger = 1.0f;
     if (rightTrackedRemoteState_new.IndexTrigger > 0.5f)
         rightTrackedRemoteState_new.Buttons |= xrButton_Trigger;
 

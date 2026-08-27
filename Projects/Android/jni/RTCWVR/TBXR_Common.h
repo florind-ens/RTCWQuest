@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-TBXR_Common.h -- Team Beef OpenXR common layer (Android / Quest / Pico).
+TBXR_Common.h -- Team Beef OpenXR common layer for Android XR.
 
 Android twin of code/vr/windows/TBXR_Common.h.  The engine-facing types and the
 TBXR_ and VR_ prototype surface are kept identical to the Windows header so the
@@ -239,12 +239,12 @@ typedef struct
 
     ovrRenderer         Renderer;
     ovrTrackedController TrackedController[2];
+    bool                HandInteractionSupported;
 
-    // ---- Android-specific (cf. JKXR ovrApp) -------------------------------
+    // ---- Android-specific -------------------------------------------------
     ovrEgl              Egl;
     ANativeWindow*      NativeWindow;
     bool                NativeWindowChanged;
-    char                OpenXRHMD[64];   // "meta" / "pico" (from OPENXR_HMD env)
 } ovrApp;
 
 // ---- Android JNI / lifecycle plumbing (cf. JKXR ovrAppThread) --------------
@@ -322,10 +322,5 @@ void TBXR_UpdateControllers( );
 void TBXR_prepareEyeBuffer(int eye);
 void TBXR_finishEyeBuffer(int eye);
 void TBXR_submitFrame();
-
-#define VIVE_CONTROLLERS 10
-#define INDEX_CONTROLLERS 11
-#define PICO_CONTROLLERS 12
-#define TOUCH_CONTROLLERS 13
 
 #endif //tbxr_common_h

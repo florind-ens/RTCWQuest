@@ -1075,6 +1075,7 @@ void            trap_S_StartBackgroundTrack( const char *intro, const char *loop
 int             trap_CIN_PlayCinematic( const char *arg0, int xpos, int ypos, int width, int height, int bits );
 e_status        trap_CIN_StopCinematic( int handle );
 e_status        trap_CIN_RunCinematic( int handle );
+e_status        trap_CIN_ShowSoftKeyboard( int handle );
 void            trap_CIN_DrawCinematic( int handle );
 void            trap_CIN_SetExtents( int handle, int x, int y, int w, int h );
 int             trap_RealTime( qtime_t *qtime );

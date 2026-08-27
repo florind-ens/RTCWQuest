@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-TBXR_Common.c -- Team Beef OpenXR common layer (Android / Quest / Pico).
+TBXR_Common.c -- Team Beef OpenXR common layer for Android XR.
 
 Android port of code/vr/windows/TBXR_Common.c.  All engine-facing logic (frame
 loop, swapchains/FBOs, per-eye submit, virtual-screen quad, HMD pose) is kept
@@ -24,32 +24,11 @@ EFXR_SurfaceView.c; the JNI VM/activity the loader needs come from gAppThread
 
 #include <time.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include <unistd.h>
 #include <sys/syscall.h>
 
 
 const float ZOOM_FOV_ADJUST = 1.05f;
-
-static qboolean TBXR_StringContainsNoCase(const char *haystack, const char *needle)
-{
-	if (haystack == NULL || needle == NULL || needle[0] == '\0') {
-		return qfalse;
-	}
-
-	for (const char *h = haystack; *h; h++) {
-		const char *a = h;
-		const char *b = needle;
-		while (*a && *b && tolower((unsigned char)*a) == tolower((unsigned char)*b)) {
-			a++;
-			b++;
-		}
-		if (*b == '\0') {
-			return qtrue;
-		}
-	}
-	return qfalse;
-}
 
 // Eye-buffer MSAA sample count (matches Lambda1VR/JKXR; 1 = no MSAA, but still
 // uses the multisampled-render-to-texture path that gl4es needs for the
@@ -58,16 +37,46 @@ static qboolean TBXR_StringContainsNoCase(const char *haystack, const char *need
 #define NUM_MULTI_SAMPLES 1
 #endif
 
-// Single standard Khronos loader path: the GLES graphics + Android
-// create-instance extensions are all that's required; the active runtime
-// (Quest/Pico) is resolved by the system OpenXR broker.
-const char* const requiredExtensionNames[] = {
+// The Android OpenXR loader and runtime broker select the active runtime.
+// Only standard Android/GLES extensions are required. Android XR hand input is
+// enabled opportunistically when the runtime advertises it.
+static const char* const requiredExtensionNames[] = {
 		XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,
 		XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME};
 
 
-const uint32_t numRequiredExtensions =
+static const uint32_t numRequiredExtensions =
 		sizeof(requiredExtensionNames) / sizeof(requiredExtensionNames[0]);
+
+static bool TBXR_IsInstanceExtensionSupported(const char *extensionName)
+{
+	uint32_t extensionCount = 0;
+	if (XR_FAILED(xrEnumerateInstanceExtensionProperties(NULL, 0, &extensionCount, NULL))) {
+		return false;
+	}
+
+	XrExtensionProperties *extensions =
+			(XrExtensionProperties *)calloc(extensionCount, sizeof(XrExtensionProperties));
+	if (extensions == NULL) {
+		return false;
+	}
+	for (uint32_t i = 0; i < extensionCount; ++i) {
+		extensions[i].type = XR_TYPE_EXTENSION_PROPERTIES;
+	}
+
+	bool supported = false;
+	if (XR_SUCCEEDED(xrEnumerateInstanceExtensionProperties(
+			NULL, extensionCount, &extensionCount, extensions))) {
+		for (uint32_t i = 0; i < extensionCount; ++i) {
+			if (strcmp(extensions[i].extensionName, extensionName) == 0) {
+				supported = true;
+				break;
+			}
+		}
+	}
+	free(extensions);
+	return supported;
+}
 
 // GLES3 exposes the FBO entry points as core (via <GLES3/gl3.h>), so unlike the
 // Windows/WGL build there are no extension pointers to resolve.  VR_Init still
@@ -772,6 +781,7 @@ void ovrApp_Clear(ovrApp* app) {
 	app->RenderThreadTid = 0;
 	app->NativeWindow = NULL;
 	app->NativeWindowChanged = false;
+	app->HandInteractionSupported = false;
 	ovrEgl_Clear(&app->Egl);
 }
 
@@ -1026,9 +1036,9 @@ void TBXR_EnterVR( ) {
 	XrGraphicsBindingOpenGLESAndroidKHR graphicsBindingAndroidGLES = {0};
 	graphicsBindingAndroidGLES.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR;
 	graphicsBindingAndroidGLES.next = NULL;
-	graphicsBindingAndroidGLES.display = eglGetCurrentDisplay();
-	graphicsBindingAndroidGLES.config = eglGetCurrentSurface(EGL_DRAW);
-	graphicsBindingAndroidGLES.context = eglGetCurrentContext();
+	graphicsBindingAndroidGLES.display = gAppState.Egl.Display;
+	graphicsBindingAndroidGLES.config = gAppState.Egl.Config;
+	graphicsBindingAndroidGLES.context = gAppState.Egl.Context;
 
 	XrSessionCreateInfo sessionCreateInfo = {0};
 	memset(&sessionCreateInfo, 0, sizeof(sessionCreateInfo));
@@ -1156,12 +1166,6 @@ void TBXR_InitialiseOpenXR()
 	gAppState.MainThreadTid = (int)syscall(SYS_gettid);
 	gAppState.RenderThreadTid = 0;
 
-	// Optional HMD hint (used only to pick controller interaction profiles).
-	{
-		const char *hmd = getenv("OPENXR_HMD");
-		if (hmd) { Q_strncpyz(gAppState.OpenXRHMD, hmd, sizeof(gAppState.OpenXRHMD)); }
-	}
-
 	// Android REQUIRES the loader be initialised with the JVM + activity before
 	// any other OpenXR call (XR_KHR_loader_init_android).
 	{
@@ -1186,7 +1190,18 @@ void TBXR_InitialiseOpenXR()
 	appInfo.applicationVersion = 0;
 	strcpy(appInfo.engineName, "ioEF XR");
 	appInfo.engineVersion = 0;
-	appInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
+	appInfo.apiVersion = XR_CURRENT_API_VERSION;
+
+	const char *enabledExtensionNames[3];
+	uint32_t enabledExtensionCount = 0;
+	for (uint32_t i = 0; i < numRequiredExtensions; ++i) {
+		enabledExtensionNames[enabledExtensionCount++] = requiredExtensionNames[i];
+	}
+	gAppState.HandInteractionSupported =
+			TBXR_IsInstanceExtensionSupported(XR_EXT_HAND_INTERACTION_EXTENSION_NAME);
+	if (gAppState.HandInteractionSupported) {
+		enabledExtensionNames[enabledExtensionCount++] = XR_EXT_HAND_INTERACTION_EXTENSION_NAME;
+	}
 
 	// Android instance-create info (JVM + activity), chained into the instance.
 	XrInstanceCreateInfoAndroidKHR instanceCreateInfoAndroid;
@@ -1203,8 +1218,8 @@ void TBXR_InitialiseOpenXR()
 	instanceCreateInfo.applicationInfo = appInfo;
 	instanceCreateInfo.enabledApiLayerCount = 0;
 	instanceCreateInfo.enabledApiLayerNames = NULL;
-	instanceCreateInfo.enabledExtensionCount = numRequiredExtensions;
-	instanceCreateInfo.enabledExtensionNames = requiredExtensionNames;
+	instanceCreateInfo.enabledExtensionCount = enabledExtensionCount;
+	instanceCreateInfo.enabledExtensionNames = enabledExtensionNames;
 
 	XrResult initResult;
 	gAppState.Instance = XR_NULL_HANDLE;
@@ -1221,14 +1236,6 @@ void TBXR_InitialiseOpenXR()
 	instanceInfo.type = XR_TYPE_INSTANCE_PROPERTIES;
 	instanceInfo.next = NULL;
 	OXR(xrGetInstanceProperties(gAppState.Instance, &instanceInfo));
-	if (gAppState.OpenXRHMD[0] == '\0') {
-		if (TBXR_StringContainsNoCase(instanceInfo.runtimeName, "meta") ||
-			TBXR_StringContainsNoCase(instanceInfo.runtimeName, "oculus")) {
-			Q_strncpyz(gAppState.OpenXRHMD, "meta", sizeof(gAppState.OpenXRHMD));
-		} else if (TBXR_StringContainsNoCase(instanceInfo.runtimeName, "pico")) {
-			Q_strncpyz(gAppState.OpenXRHMD, "pico", sizeof(gAppState.OpenXRHMD));
-		}
-	}
 	ALOGV(
 			"OpenXR Runtime %s: Version : %u.%u.%u",
 			instanceInfo.runtimeName,
@@ -1285,14 +1292,23 @@ void TBXR_Recenter() {
 	// Delete previous space instances
 	if (gAppState.StageSpace != XR_NULL_HANDLE) {
 		OXR(xrDestroySpace(gAppState.StageSpace));
+		gAppState.StageSpace = XR_NULL_HANDLE;
+	}
+	if (gAppState.LocalSpace != XR_NULL_HANDLE) {
+		OXR(xrDestroySpace(gAppState.LocalSpace));
+		gAppState.LocalSpace = XR_NULL_HANDLE;
 	}
 
 	spaceCreateInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
 	OXR(xrCreateReferenceSpace(gAppState.Session, &spaceCreateInfo, &gAppState.LocalSpace));
 
 	spaceCreateInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE;
-	OXR(xrCreateReferenceSpace(gAppState.Session, &spaceCreateInfo, &gAppState.StageSpace));
-	ALOGV("Created stage space");
+	XrResult stageResult = xrCreateReferenceSpace(gAppState.Session, &spaceCreateInfo, &gAppState.StageSpace);
+	if (XR_FAILED(stageResult)) {
+		ALOGI("Stage space unavailable; using a local reference space instead");
+		spaceCreateInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+		OXR(xrCreateReferenceSpace(gAppState.Session, &spaceCreateInfo, &gAppState.StageSpace));
+	}
 }
 
 void TBXR_WaitForSessionActive()
@@ -1452,9 +1468,8 @@ void TBXR_prepareEyeBuffer(int eye)
 
 	ovrFramebuffer_Acquire(&gAppState.Renderer.NullFrameBuffer);
 
-	//Seems odd, but used to move the HUD elements to be central on the player's view
-	//HMDs with a symmetric fov (like the PICO) will have 0 in this value, but the Meta Quest
-	//will have an asymmetric fov and the HUD would be very misaligned as a result.
+	// Symmetric FOVs produce zero here; asymmetric FOVs need this correction to
+	// keep the HUD centered on every conformant OpenXR headset.
 	//NOTE: ioEF's off_center_fov_x/y are per-eye arrays (JKXR uses scalars).
 	vr.off_center_fov_x[eye] = -(gAppState.Views[eye].fov.angleLeft + gAppState.Views[eye].fov.angleRight) / 2.0f;
 	vr.off_center_fov_y[eye] = -(gAppState.Views[eye].fov.angleUp + gAppState.Views[eye].fov.angleDown) / 2.0f;

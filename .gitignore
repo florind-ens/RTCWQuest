@@ -35,6 +35,7 @@ Projects/Android/.gradle/*
 *.ser
 Projects/Android/.idea/*
 Projects/Android/.externalNativeBuild/*
+Projects/Android/local.properties
 drbeef-release-key.keystore
 Projects/Android/Android.iml
 Projects/Projects.iml
@@ -42,3 +43,5 @@ assets/pak0.pk3
 assets/sp_vpak8.pk3
 assets/z_zvr_weapons.pk3
 assets/z_vr_assets.pk3
+work/
+outputs/

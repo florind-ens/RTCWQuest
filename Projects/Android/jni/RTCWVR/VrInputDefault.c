@@ -15,6 +15,7 @@ Authors		:	Simon Brown
 #include <src/qcommon/qcommon.h>
 #include <src/client/client.h>
 
+void Sys_QueEvent(int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr);
 void SV_Trace( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask, int capsule );
 
 void RTCWVR_HapticEvent(const char* event, int position, int flags, int intensity, float angle, float yHeight );
@@ -218,7 +219,7 @@ void HandleInput_Default( ovrInputStateGamepad *pFootTrackingNew, ovrInputStateG
         static qboolean binocularstate = qfalse;
         qboolean binocularsactive = (vr.hasbinoculars && (vr.backpackitemactive == 3 || vr.binocularsActive) &&
                 (distanceToHMD < BINOCULAR_ENGAGE_DISTANCE) &&
-                (pDominantTracking->Status & (VRAPI_TRACKING_STATUS_POSITION_TRACKED | VRAPI_TRACKING_STATUS_POSITION_VALID)));
+                (pDominantTracking->Status & (XR_TRACKING_STATUS_POSITION_TRACKED | XR_TRACKING_STATUS_POSITION_VALID)));
         if (binocularstate != binocularsactive)
         {
             //Engage scope if conditions are right
@@ -324,7 +325,7 @@ void HandleInput_Default( ovrInputStateGamepad *pFootTrackingNew, ovrInputStateG
             float weaponToDownAngle = 0, hmdToWeaponDotProduct = 0;
             static vec3_t downVector = {0.0, 0.0, -1.0};
 
-            bool bpTrackOk = pOffTracking->Status & VRAPI_TRACKING_STATUS_POSITION_TRACKED;                        // 1) Position must be tracked
+            bool bpTrackOk = pOffTracking->Status & XR_TRACKING_STATUS_POSITION_TRACKED;                        // 1) Position must be tracked
             if (bpTrackOk && (bpDistToHMDOk = distanceToHMD >= 0.2 && distanceToHMD <= 0.35)                       // 2) Weapon-to-HMD distance must be within <0.2-0.35> range
                 && (bpWeaponHeightOk = vr.current_weaponoffset[1] >= -0.10 && vr.current_weaponoffset[1] <= 0.10)) // 3) Weapon height in relation to HMD must be within <-0.10, 0.10> range
             {

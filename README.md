@@ -16,9 +16,10 @@ The current Android build is:
 
 - OpenXR based, using the Khronos Android OpenXR loader.
 - arm64-v8a only.
-- Built with Android Gradle Plugin 8.2.1 and NDK 25.1.8937393.
-- Targeted at Android API 32 with a minimum API level of 29.
-- Intended for standalone Android OpenXR headsets, including Meta Quest and Pico.
+- Built with Android Gradle Plugin 8.12.2 and NDK 27.2.12479018.
+- Compiled and targeted against Android API 35 with a minimum API level of 29.
+- Configured for Android XR through the standard Khronos OpenXR runtime broker.
+- Built with flexible 16 KB page-size support for current Android XR hardware.
 - Still using the RTCW/id Tech 3 engine structure, including native game modules
   for `qagame`, `cgame`, and `ui`.
 
@@ -50,9 +51,9 @@ Important directories:
 Install:
 
 - Android Studio or command-line Android SDK tools.
-- Android SDK Platform 32.
-- Android NDK `25.1.8937393`.
-- Java runtime compatible with Android Gradle Plugin 8.2.1.
+- Android SDK Platform 35.
+- Android NDK `27.2.12479018`.
+- JDK 17 or newer.
 - ADB for installing and launching on a headset.
 
 The Gradle wrapper is included in `Projects/Android`, so a separate Gradle
@@ -70,7 +71,7 @@ Example:
 
 ```properties
 sdk.dir=C\:\\Users\\yourname\\AppData\\Local\\Android\\Sdk
-ndk.dir=C\:\\Users\\yourname\\AppData\\Local\\Android\\Sdk\\ndk\\25.1.8937393
+ndk.dir=C\:\\Users\\yourname\\AppData\\Local\\Android\\Sdk\\ndk\\27.2.12479018
 ```
 
 Use paths that match your machine. Do not commit personal SDK paths.
@@ -170,7 +171,7 @@ Key points:
 - Gradle depends on:
 
 ```groovy
-org.khronos.openxr:openxr_loader_for_android:1.1.60
+org.khronos.openxr:openxr_loader_for_android:1.1.62
 ```
 
 - The build extracts the loader AAR's arm64 shared library into generated
@@ -183,10 +184,15 @@ Projects/Android/build/generated/openxr-loader/jniLibs/arm64-v8a/libopenxr_loade
 - `Projects/Android/jni/Android.mk` imports that generated
   `libopenxr_loader.so` as a prebuilt shared library.
 - The native client links against `openxr_loader` and `gl4es`.
-- The manifest declares OpenXR permissions, runtime broker queries, and
-  immersive headset launch categories.
+- The manifest declares the Android XR OpenXR 1.1 feature, Full Space unmanaged
+  launch mode, controller capability, Google platform runtime library, Khronos
+  permissions/runtime broker queries, and immersive headset launch category.
 - OpenXR runtime selection is handled by the platform runtime broker on the
   headset.
+- There are no Oculus Mobile SDK, VrApi, Meta manifest, or manufacturer-based
+  runtime-selection dependencies.
+- `XR_EXT_hand_interaction` is enabled when advertised by the runtime, allowing
+  Android XR aim/pinch and grasp input to drive trigger and grip actions.
 
 The native OpenXR code lives primarily in:
 
@@ -209,11 +215,12 @@ Relevant build settings:
 - `Projects/Android/build.gradle`
   - `abiFilters 'arm64-v8a'`
   - `minSdkVersion 29`
-  - `targetSdkVersion 32`
-  - `compileSdkVersion 32`
-  - `ndkVersion '25.1.8937393'`
+  - `targetSdkVersion 35`
+  - `compileSdkVersion 35`
+  - `ndkVersion '27.2.12479018'`
 - `Projects/Android/jni/Application.mk`
   - `APP_ABI := arm64-v8a`
+  - `APP_SUPPORT_FLEXIBLE_PAGE_SIZES := true`
   - `APP_MODULES := gl4es qagame ui cgame rtcw_client`
 
 The native game modules are built as normal shared libraries:
@@ -286,6 +293,12 @@ test all of these:
 OpenXR actions are translated into the existing RTCWQuest VR input state and
 then into engine commands. The goal is to preserve legacy RTCWQuest controls
 while using OpenXR-backed controller poses and buttons.
+
+Android XR input support includes the Khronos simple-controller profile,
+optional `XR_EXT_hand_interaction`, and the standard Touch-layout interaction
+profile used by Google's Android XR reference implementation for full 6DoF
+motion-controller sticks and buttons. The latter is an OpenXR interaction
+profile path, not a Meta library or SDK dependency.
 
 Important gameplay behaviors to preserve:
 
@@ -369,11 +382,14 @@ For future work:
   another ABI.
 - Keep OpenXR loader packaging through the Khronos AAR unless the project makes
   a deliberate loader strategy change.
+- Keep the Android XR hand and Khronos simple-controller fallbacks functional
+  when adding or changing controller actions.
 - Be careful around VM/native boundary types.
 - Avoid pointer truncation in savegame, syscall, and VM code.
 - Test visual changes in both immersive stereo and virtual screen modes.
-- Test on both Meta Quest and Pico when changing OpenXR runtime, manifest, or
-  input behavior.
+- Test on Android XR hardware when changing OpenXR runtime, manifest, graphics
+  binding, or input behavior; controller-only changes should also be checked
+  with natural hand input disabled and enabled.
 
 ## Credits
 

@@ -14,6 +14,11 @@
 #include <pthread.h>
 
 #include "src/client/client.h"
+#include "android_local.h"
+
+void Sys_ParseArgs(int argc, char *argv[]);
+void Sys_ConsoleInputInit(void);
+void RTCWVR_GetScreenRes(int *width, int *height);
 
 
 #include <android/log.h>
@@ -86,7 +91,7 @@ void KeyTogglePort (int b)
 	kb[b].active = !kb[b].active;
 }
 
-char* postedCommand = 0;
+const char* postedCommand = 0;
 void postCommand(const char * cmd)
 {
 	postedCommand = cmd;
@@ -225,7 +230,6 @@ void PortableMouse(float dx,float dy)
 }
 
 int absx=0,absy=0;
-RTCWVR_GetScreenRes(int *width, int *height);
 void PortableMouseAbs(float x,float y)
 {
 	absx = x * 640;
@@ -319,7 +323,7 @@ void PortableInit(int argc,const char ** argv){
 	// go back to real user for config loads
 
 
-	Sys_ParseArgs( argc, argv ); // bk010104 - added this for support
+	Sys_ParseArgs( argc, (char **)argv ); // bk010104 - added this for support
 
 	// TTimo: no CD path
 	Sys_SetDefaultCDPath( "" );
@@ -462,4 +466,3 @@ int PortableShowKeyboard(void){
 
 	return 0;
 }
-

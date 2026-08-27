@@ -1,29 +1,16 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
-# This first bit of code is common bootstrapping code
-# to determine the SDK root, and to set up the import
-# path for additional python code.
-
-#begin bootstrap
 import os
+import subprocess
 import sys
+from pathlib import Path
 
-def init():
-	root = os.path.realpath( os.path.dirname(os.path.realpath(__file__) ) )
-	os.chdir(root) # make sure we are always executing from the project directory
-	while( os.path.isdir( os.path.join(root, 'bin/scripts/build') ) == False ):
-		root = os.path.realpath( os.path.join(root, '..') )
-		if( len(root) <= 5 ): # Should catch both Posix and Windows root directories (e.g. '/' and 'C:\')
-			print('Unable to find SDK root. Exiting.')
-			sys.exit(1)
-	root = os.path.abspath(root)
-	os.environ['OCULUS_SDK_PATH'] = root
-	sys.path.append( root + "/bin/scripts/build" )
+project_dir = Path(__file__).resolve().parent
+requested_tasks = sys.argv[1:] or ["assembleDebug"]
 
-init()
-import ovrbuild
-ovrbuild.init()
-#end bootstrap
+if os.name == "nt":
+    command = [str(project_dir / "gradlew.bat"), *requested_tasks]
+else:
+    command = ["sh", str(project_dir / "gradlew"), *requested_tasks]
 
-
-ovrbuild.build()
+sys.exit(subprocess.run(command, cwd=project_dir, check=False).returncode)

@@ -37,9 +37,6 @@ import android.view.WindowManager;
 
 import com.drbeef.externalhapticsservice.HapticServiceClient;
 
-import android.support.v4.app.ActivityCompat;
-import android.support.v4.content.ContextCompat;
-
 import static android.system.Os.setenv;
 
 @SuppressLint("SdCardPath") public class GLES3JNIActivity extends Activity implements SurfaceHolder.Callback
@@ -47,12 +44,7 @@ import static android.system.Os.setenv;
 	// Load the gles3jni library right away to make sure JNI_OnLoad() gets called as the very first thing.
 	static
 	{
-		String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase();
-		String openXrHmd = manufacturer.contains("oculus") || manufacturer.contains("meta")
-				? "meta"
-				: manufacturer.contains("pico") ? "pico" : manufacturer;
 		try {
-			setenv("OPENXR_HMD", openXrHmd, true);
 			System.loadLibrary("openxr_loader");
 		} catch (Throwable t) {
 			Log.w("RTCWQuest", "Unable to pre-load OpenXR loader", t);
@@ -225,16 +217,14 @@ import static android.system.Os.setenv;
 							MANAGE_EXTERNAL_STORAGE_PERMISSION_ID);
 				}
 			}
-		} else if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+		} else if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
 				!= PackageManager.PERMISSION_GRANTED){
-			ActivityCompat.requestPermissions(
-					GLES3JNIActivity.this,
+			requestPermissions(
 					new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE},
 					WRITE_EXTERNAL_STORAGE_PERMISSION_ID);
-		} else if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+		} else if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
 				!= PackageManager.PERMISSION_GRANTED){
-			ActivityCompat.requestPermissions(
-					GLES3JNIActivity.this,
+			requestPermissions(
 					new String[] {Manifest.permission.READ_EXTERNAL_STORAGE},
 					READ_EXTERNAL_STORAGE_PERMISSION_ID);
 		}

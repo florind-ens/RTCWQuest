@@ -778,7 +778,7 @@ RE_EndFrame
 Returns the number of msec spent in the back end
 =============
 */
-void RE_EndFrame( int stereoFrame, int *frontEndMsec, int *backEndMsec ) {
+void RE_EndFrame( stereoFrame_t stereoFrame, int *frontEndMsec, int *backEndMsec ) {
 
     swapBuffersCommand_t    *cmd;
 	static int endLogs;

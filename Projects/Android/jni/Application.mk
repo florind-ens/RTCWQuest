@@ -5,6 +5,7 @@ ROOT_DIR := $(dir $(lastword $(MAKEFILE_LIST)))../../../../..
 NDK_MODULE_PATH := $(ROOT_DIR)
 
 APP_PLATFORM := android-29
+APP_SUPPORT_FLEXIBLE_PAGE_SIZES := true
 
 APP_CFLAGS += -Wl,--no-undefined
 
@@ -19,5 +20,4 @@ APP_ALLOW_MISSING_DEPS=true
 APP_ABI := arm64-v8a
 APP_MODULES := gl4es qagame ui cgame rtcw_client
 APP_STL := c++_shared
-
 
